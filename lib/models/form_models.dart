@@ -61,7 +61,7 @@ class FormConfig {
     required this.title,
     required this.expectedConfirmation,
     this.requiresGoogleLogin = false,
-    this.anonymousSubmit = true,
+    this.anonymousSubmit = false,
     this.totalPages = 1,
     this.sectionPages = const {},
     required this.fields,
@@ -90,7 +90,7 @@ class FormConfig {
         requiresGoogleLogin: j['requiresGoogleLogin'] == true,
         anonymousSubmit: j['requiresGoogleLogin'] == true
             ? false
-            : (j['anonymousSubmit'] ?? true) == true,
+            : (j['anonymousSubmit'] ?? false) == true,
         totalPages: (j['totalPages'] as num?)?.toInt() ?? 1,
         sectionPages: (j['sectionPages'] is Map)
             ? Map<String, int>.from((j['sectionPages'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt())))
@@ -243,6 +243,8 @@ class ScheduleItem {
   String label;
   int hour;
   int minute;
+  int endHour;
+  int endMinute;
   int jitterMinutes;
   List<int> daysOfWeek;
   bool enabled;
@@ -252,41 +254,66 @@ class ScheduleItem {
     required this.label,
     required this.hour,
     required this.minute,
+    int? endHour,
+    int? endMinute,
     this.jitterMinutes = 2,
     required this.daysOfWeek,
     this.enabled = true,
-  });
+  })  : endHour = endHour ?? (((hour * 60 + minute + jitterMinutes) ~/ 60) % 24),
+        endMinute = endMinute ?? ((hour * 60 + minute + jitterMinutes) % 60);
+
+  int get windowMinutes {
+    final diff = (endHour * 60 + endMinute) - (hour * 60 + minute);
+    return diff > 0 ? diff : 0;
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'label': label,
         'hour': hour,
         'minute': minute,
-        'jitterMinutes': jitterMinutes,
+        'endHour': endHour,
+        'endMinute': endMinute,
+        'jitterMinutes': windowMinutes,
         'daysOfWeek': daysOfWeek,
         'enabled': enabled,
       };
 
-  factory ScheduleItem.fromJson(Map<String, dynamic> j) => ScheduleItem(
-        id: (j['id'] as num?)?.toInt() ?? 100,
-        label: j['label']?.toString() ?? 'Lịch tự động',
-        hour: (j['hour'] as num?)?.toInt() ?? 13,
-        minute: (j['minute'] as num?)?.toInt() ?? 27,
-        jitterMinutes: (j['jitterMinutes'] as num?)?.toInt() ?? 2,
-        daysOfWeek: (j['daysOfWeek'] as List?)
-                ?.map((e) => (e as num).toInt())
-                .toList() ??
-            [1, 2, 3, 4, 5],
-        enabled: j['enabled'] == true,
-      );
+  factory ScheduleItem.fromJson(Map<String, dynamic> j) {
+    final h = (j['hour'] as num?)?.toInt() ?? 13;
+    final m = (j['minute'] as num?)?.toInt() ?? 25;
+    final jit = (j['jitterMinutes'] as num?)?.toInt() ?? 4;
+    final eh = j.containsKey('endHour')
+        ? (j['endHour'] as num?)?.toInt() ?? h
+        : (((h * 60 + m + jit) ~/ 60) % 24);
+    final em = j.containsKey('endMinute')
+        ? (j['endMinute'] as num?)?.toInt() ?? m
+        : ((h * 60 + m + jit) % 60);
+    return ScheduleItem(
+      id: (j['id'] as num?)?.toInt() ?? 100,
+      label: j['label']?.toString() ?? 'Lịch tự động',
+      hour: h,
+      minute: m,
+      endHour: eh,
+      endMinute: em,
+      jitterMinutes: jit,
+      daysOfWeek: (j['daysOfWeek'] as List?)
+              ?.map((e) => (e as num).toInt())
+              .toList() ??
+          [1, 2, 3, 4, 5],
+      enabled: j['enabled'] == true,
+    );
+  }
 
   static List<ScheduleItem> defaultSchedules() => [
         ScheduleItem(
           id: 101,
           label: 'Điểm danh đầu giờ chiều',
           hour: 13,
-          minute: 27,
-          jitterMinutes: 2,
+          minute: 25,
+          endHour: 13,
+          endMinute: 29,
+          jitterMinutes: 4,
           daysOfWeek: [1, 2, 3, 4, 5],
           enabled: false,
         ),

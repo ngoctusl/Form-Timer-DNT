@@ -1,6 +1,8 @@
 package com.dnt.autoform
 
 import android.Manifest
+import android.accounts.AccountManager
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -18,11 +20,30 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.dnt.autoform/native"
     private val ioExecutor = Executors.newCachedThreadPool()
+    private val reqPickGoogleAccount = 202
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == reqPickGoogleAccount && resultCode == Activity.RESULT_OK && data != null) {
+            val email = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            val loginUrl = if (!email.isNullOrBlank()) {
+                val enc = URLEncoder.encode(email, "UTF-8")
+                "https://accounts.google.com/ServiceLogin?Email=$enc&continue=https://docs.google.com/forms/"
+            } else {
+                "https://accounts.google.com/ServiceLogin?continue=https://docs.google.com/forms/"
+            }
+            startActivity(Intent(this, GoogleLoginActivity::class.java).apply {
+                putExtra("start_url", loginUrl)
+            })
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -134,6 +155,28 @@ class MainActivity : FlutterActivity() {
                         startActivity(intent)
                         result.success(true)
                     }
+                    "pickGoogleAccountAndLogin" -> {
+                        try {
+                            val picker = AccountManager.newChooseAccountIntent(
+                                null,
+                                null,
+                                arrayOf("com.google"),
+                                null,
+                                null,
+                                null,
+                                null
+                            )
+                            startActivityForResult(picker, reqPickGoogleAccount)
+                        } catch (_: Exception) {
+                            startActivity(Intent(this, GoogleLoginActivity::class.java).apply {
+                                putExtra("start_url", "https://accounts.google.com/ServiceLogin?continue=https://docs.google.com/forms/")
+                            })
+                        }
+                        result.success(true)
+                    }
+                    "getDeviceInfo" -> {
+                        result.success(detectOemInfo())
+                    }
                     "getGoogleLoginStatus" -> {
                         result.success(FormEngine.isGoogleLoggedIn())
                     }
@@ -207,36 +250,58 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "openMiuiBatteryNoRestrict" -> {
-                        try {
-                            val intent = Intent().apply {
-                                component = ComponentName(
-                                    "com.miui.powerkeeper",
-                                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
-                                )
-                                putExtra("package_name", packageName)
-                                putExtra("package_label", "Form Timer - DNT")
-                            }
-                            startActivity(intent)
-                        } catch (_: Exception) {
-                            openAppDetails()
+                        val group = detectOemGroup()
+                        val candidates = when (group) {
+                            "xiaomi" -> listOf(
+                                Intent().apply {
+                                    component = ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+                                    putExtra("package_name", packageName)
+                                    putExtra("package_label", "Form Timer - DNT")
+                                }
+                            )
+                            "samsung" -> listOf(
+                                Intent().setComponent(ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity")),
+                                Intent().setComponent(ComponentName("com.samsung.android.sm_cn", "com.samsung.android.sm.battery.ui.BatteryActivity"))
+                            )
+                            "oppo" -> listOf(
+                                Intent().setComponent(ComponentName("com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity")),
+                                Intent().setComponent(ComponentName("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"))
+                            )
+                            "vivo" -> listOf(
+                                Intent().setComponent(ComponentName("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity")),
+                                Intent().setComponent(ComponentName("com.iqoo.powersaving", "com.iqoo.powersaving.PowerSavingManagerActivity"))
+                            )
+                            "huawei" -> listOf(
+                                Intent().setComponent(ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"))
+                            )
+                            else -> emptyList()
                         }
+                        if (!tryStartAny(candidates)) openAppDetails()
                         result.success(true)
                     }
                     "openAutoStartSettings" -> {
-                        val miuiIntents = listOf(
-                            Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
-                            Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT)
-                        )
-                        var opened = false
-                        for (it in miuiIntents) {
-                            try {
-                                startActivity(it)
-                                opened = true
-                                break
-                            } catch (_: Exception) {
-                            }
+                        val group = detectOemGroup()
+                        val candidates = when (group) {
+                            "xiaomi" -> listOf(
+                                Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+                                Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT)
+                            )
+                            "oppo" -> listOf(
+                                Intent().setComponent(ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
+                                Intent().setComponent(ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")),
+                                Intent().setComponent(ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"))
+                            )
+                            "vivo" -> listOf(
+                                Intent().setComponent(ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
+                                Intent().setComponent(ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"))
+                            )
+                            "huawei" -> listOf(
+                                Intent().setComponent(ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
+                                Intent().setComponent(ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"))
+                            )
+                            else -> emptyList()
                         }
-                        if (!opened) openAppDetails()
+                        if (!tryStartAny(candidates)) openAppDetails()
                         result.success(true)
                     }
                     else -> result.notImplemented()
@@ -256,6 +321,102 @@ class MainActivity : FlutterActivity() {
                 enableVibration(true)
             }
             nm.createNotificationChannel(ch)
+        }
+    }
+
+    private fun tryStartAny(intents: List<Intent>): Boolean {
+        for (it in intents) {
+            try {
+                startActivity(it)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    private fun detectOemGroup(): String {
+        val m = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase(Locale.ROOT)
+        return when {
+            m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") -> "xiaomi"
+            m.contains("samsung") -> "samsung"
+            m.contains("oppo") || m.contains("realme") || m.contains("oneplus") -> "oppo"
+            m.contains("vivo") || m.contains("iqoo") -> "vivo"
+            m.contains("huawei") || m.contains("honor") -> "huawei"
+            else -> "generic"
+        }
+    }
+
+    private fun detectOemInfo(): Map<String, Any> {
+        val group = detectOemGroup()
+        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+        return when (group) {
+            "xiaomi" -> mapOf(
+                "deviceName" to deviceName,
+                "oemGroup" to "xiaomi",
+                "oemLabel" to "Xiaomi / HyperOS - MIUI",
+                "hasOemBattery" to true,
+                "batteryTitle" to "Tiết kiệm pin HyperOS / MIUI",
+                "batterySubtitle" to "Chọn "Không hạn chế" trong quản lý pin Xiaomi",
+                "hasOemAutoStart" to true,
+                "autoStartTitle" to "Tự khởi chạy (Autostart Xiaomi/Redmi)",
+                "autoStartSubtitle" to "Khôi phục lịch ngay khi khởi động lại máy"
+            )
+            "samsung" -> mapOf(
+                "deviceName" to deviceName,
+                "oemGroup" to "samsung",
+                "oemLabel" to "Samsung One UI",
+                "hasOemBattery" to true,
+                "batteryTitle" to "Chống ngủ sâu Samsung (Device Care)",
+                "batterySubtitle" to "Chọn Pin -> "Không bị hạn chế" và bỏ khỏi ứng dụng ngủ",
+                "hasOemAutoStart" to false,
+                "autoStartTitle" to "",
+                "autoStartSubtitle" to ""
+            )
+            "oppo" -> mapOf(
+                "deviceName" to deviceName,
+                "oemGroup" to "oppo",
+                "oemLabel" to "OPPO / Realme / OnePlus (ColorOS)",
+                "hasOemBattery" to true,
+                "batteryTitle" to "Cho phép hoạt động nền (ColorOS)",
+                "batterySubtitle" to "Bật "Cho phép hoạt động nền" trong mục Pin",
+                "hasOemAutoStart" to true,
+                "autoStartTitle" to "Tự khởi chạy (ColorOS / Realme UI)",
+                "autoStartSubtitle" to "Cho phép app tự khởi chạy lại sau khi bật máy"
+            )
+            "vivo" -> mapOf(
+                "deviceName" to deviceName,
+                "oemGroup" to "vivo",
+                "oemLabel" to "Vivo / iQOO (OriginOS / FuntouchOS)",
+                "hasOemBattery" to true,
+                "batteryTitle" to "Tiêu thụ pin nền cao (Vivo)",
+                "batterySubtitle" to "Bật cho phép chạy nền không giới hạn",
+                "hasOemAutoStart" to true,
+                "autoStartTitle" to "Tự khởi động nền (Vivo)",
+                "autoStartSubtitle" to "Bật quyền tự khởi chạy cho Form Timer - DNT"
+            )
+            "huawei" -> mapOf(
+                "deviceName" to deviceName,
+                "oemGroup" to "huawei",
+                "oemLabel" to "Huawei / Honor (EMUI / MagicOS)",
+                "hasOemBattery" to true,
+                "batteryTitle" to "Khởi chạy ứng dụng (Quản lý thủ công)",
+                "batterySubtitle" to "Bật đủ Tự khởi chạy, Khởi chạy phụ và Chạy ngầm",
+                "hasOemAutoStart" to false,
+                "autoStartTitle" to "",
+                "autoStartSubtitle" to ""
+            )
+            else -> mapOf(
+                "deviceName" to deviceName,
+                "oemGroup" to "generic",
+                "oemLabel" to "Android tiêu chuẩn",
+                "hasOemBattery" to false,
+                "batteryTitle" to "",
+                "batterySubtitle" to "",
+                "hasOemAutoStart" to false,
+                "autoStartTitle" to "",
+                "autoStartSubtitle" to ""
+            )
         }
     }
 

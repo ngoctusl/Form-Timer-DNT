@@ -102,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _eventFilter = 'ALL';
   String _nextRunSummary = '';
   bool _googleLoggedIn = false;
+  Map<String, dynamic> _deviceInfo = {};
   Map<String, bool> _perms = {
     'exactAlarm': false,
     'ignoreBattery': false,
@@ -253,6 +254,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final logs = await NativeBridge.getLogs();
       final events = await NativeBridge.getSystemEvents();
       final perms = await NativeBridge.getPermissionStatus();
+      final deviceInfo = await NativeBridge.getDeviceInfo();
       final loggedIn = await NativeBridge.getGoogleLoginStatus();
       final nextRun = await NativeBridge.getNextRunSummary();
       if (mounted) {
@@ -260,6 +262,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _logs = logs;
           _events = events;
           _perms = perms;
+          _deviceInfo = deviceInfo;
           _googleLoggedIn = loggedIn;
           _nextRunSummary = nextRun;
         });
@@ -311,7 +314,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 if (_perms['ignoreBattery'] != true) {
                   await NativeBridge.requestIgnoreBattery();
                 }
-                setState(() => _tabIndex = 1);
+                setState(() => _tabIndex = 3);
               },
               child: const Text('Cấp quyền ngay'),
             ),
@@ -482,9 +485,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final pages = [
       _buildFormSimulatorTab(),
-      _buildSettingsTab(),
       _buildLogsTab(),
       _buildNotificationsTab(),
+      _buildSettingsTab(),
     ];
 
     return Scaffold(
@@ -551,14 +554,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             selectedIcon: Icon(Icons.assignment),
             label: 'Biểu mẫu',
           ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: _hasMissingCorePermissions,
-              child: const Icon(Icons.settings_outlined),
-            ),
-            selectedIcon: const Icon(Icons.settings),
-            label: 'Cài đặt',
-          ),
           const NavigationDestination(
             icon: Icon(Icons.verified_outlined),
             selectedIcon: Icon(Icons.verified),
@@ -572,6 +567,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             selectedIcon: const Icon(Icons.notifications),
             label: 'Thông báo',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: _hasMissingCorePermissions,
+              child: const Icon(Icons.settings_outlined),
+            ),
+            selectedIcon: const Icon(Icons.settings),
+            label: 'Cài đặt',
           ),
         ],
       ),
@@ -596,7 +599,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         : const Color(0xFFF8FAFC)),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
-                  onTap: () => setState(() => _tabIndex = 1),
+                  onTap: () => setState(() => _tabIndex = 3),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
@@ -754,7 +757,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           _snack('Đã lưu dữ liệu điền biểu mẫu.');
                         },
                   icon: const Icon(Icons.save_outlined, size: 18),
-                  label: const Text('Lưu giá trị'),
+                  label: const Text('Lưu dữ liệu'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -931,8 +934,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : 'Chưa bật lịch nào',
           children: [
             ..._schedules.map((s) {
-              final timeStr =
+              final startStr =
                   '${s.hour.toString().padLeft(2, '0')}:${s.minute.toString().padLeft(2, '0')}';
+              final endStr =
+                  '${s.endHour.toString().padLeft(2, '0')}:${s.endMinute.toString().padLeft(2, '0')}';
+              final timeStr = s.windowMinutes > 0 ? '$startStr → $endStr' : startStr;
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(12),
@@ -947,36 +953,94 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Row(
                       children: [
                         Expanded(
-                          child: InkWell(
-                            onTap: () async {
-                              final picked = await showTimePicker(
-                                context: context,
-                                initialTime:
-                                    TimeOfDay(hour: s.hour, minute: s.minute),
-                              );
-                              if (picked != null) {
-                                setState(() {
-                                  s.hour = picked.hour;
-                                  s.minute = picked.minute;
-                                });
-                                await _saveSchedulesOnly();
-                                await _refreshSystemState();
-                              }
-                            },
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(timeStr,
-                                    style: const TextStyle(
-                                        fontSize: 26,
-                                        fontWeight: FontWeight.bold)),
-                                Text(
-                                    '${s.label} • Trễ 0–${s.jitterMinutes} phút',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey.shade700)),
-                              ],
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () async {
+                                      final picked = await showTimePicker(
+                                        context: context,
+                                        initialTime: TimeOfDay(hour: s.hour, minute: s.minute),
+                                      );
+                                      if (picked != null) {
+                                        setState(() {
+                                          s.hour = picked.hour;
+                                          s.minute = picked.minute;
+                                          if ((s.endHour * 60 + s.endMinute) < (s.hour * 60 + s.minute)) {
+                                            s.endHour = s.hour;
+                                            s.endMinute = s.minute;
+                                          }
+                                        });
+                                        await _saveSchedulesOnly();
+                                        await _refreshSystemState();
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFCCFBF1),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(startStr,
+                                          style: const TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF0F766E))),
+                                    ),
+                                  ),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 6),
+                                    child: Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.grey),
+                                  ),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () async {
+                                      final picked = await showTimePicker(
+                                        context: context,
+                                        initialTime: TimeOfDay(hour: s.endHour, minute: s.endMinute),
+                                      );
+                                      if (picked != null) {
+                                        final startM = s.hour * 60 + s.minute;
+                                        final endM = picked.hour * 60 + picked.minute;
+                                        if (endM < startM) {
+                                          _snack('Giờ kết thúc phải lớn hơn hoặc bằng giờ bắt đầu.');
+                                          return;
+                                        }
+                                        setState(() {
+                                          s.endHour = picked.hour;
+                                          s.endMinute = picked.minute;
+                                        });
+                                        await _saveSchedulesOnly();
+                                        await _refreshSystemState();
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFE0F2FE),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(endStr,
+                                          style: const TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF0369A1))),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                  s.windowMinutes > 0
+                                      ? '${s.label} • Ngẫu nhiên trong ${s.windowMinutes} phút'
+                                      : '${s.label} • Gửi đúng giờ cố định',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade700)),
+                            ],
                           ),
                         ),
                         Switch(
@@ -1060,7 +1124,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         const SizedBox(height: 10),
 
-        // 2. PERMISSIONS CARD (Auto-expanded if missing)
+        // 2. PERMISSIONS CARD (Auto-detected per device OEM)
         _settingsAccordion(
           initiallyExpanded: _hasMissingCorePermissions,
           icon: _hasMissingCorePermissions
@@ -1072,8 +1136,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           title: 'Quyền chạy ngầm & Màn hình khóa',
           subtitle: _hasMissingCorePermissions
               ? 'Còn thiếu quyền cốt lõi ($_grantedCorePermCount/3)!'
-              : 'Đã đủ 3/3 quyền cốt lõi ✓ (Kiểm tra thêm HyperOS)',
+              : 'Đã đủ 3/3 quyền cốt lõi ✓ (${_deviceInfo['oemLabel'] ?? 'Android'})',
           children: [
+            if ((_deviceInfo['deviceName'] ?? '').toString().isNotEmpty)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDFA),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFF99F6E4)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.smartphone_rounded, size: 16, color: Color(0xFF0F766E)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Thiết bị: ${_deviceInfo['deviceName']} (${_deviceInfo['oemLabel'] ?? 'Android'})',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F766E)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             _permTile(
               title: '1. Quyền gửi Thông báo',
               subtitle: 'Hiển thị kết quả xác thực gửi Form',
@@ -1086,7 +1173,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const Divider(height: 1),
             _permTile(
               title: '2. Báo thức & Lời nhắc chính xác',
-              subtitle: 'Dùng setAlarmClock vượt Doze Mode đúng từng phút',
+              subtitle: 'Dùng setAlarmClock vượt Doze Mode đúng từng giây',
               granted: _perms['exactAlarm'] == true,
               onTap: () async {
                 await NativeBridge.openExactAlarmSettings();
@@ -1106,31 +1193,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const Divider(height: 1),
             ListTile(
               dense: true,
-              leading: const Icon(Icons.battery_saver, color: Colors.deepOrange),
-              title: const Text('4. Tiết kiệm pin HyperOS / MIUI'),
-              subtitle: const Text('Chọn "Không hạn chế" trong Pin Xiaomi'),
-              trailing: const Icon(Icons.open_in_new, size: 17),
-              onTap: () => NativeBridge.openMiuiBatteryNoRestrict(),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.rocket_launch_outlined,
-                  color: Colors.deepOrange),
-              title: const Text('5. Tự khởi chạy (Autostart Xiaomi/Redmi)'),
-              subtitle: const Text('Khôi phục lịch ngay khi khởi động máy'),
-              trailing: const Icon(Icons.open_in_new, size: 17),
-              onTap: () => NativeBridge.openAutoStartSettings(),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              dense: true,
               leading: const Icon(Icons.lock_clock, color: Color(0xFF0F766E)),
-              title: const Text('6. Thông báo trên màn hình khóa'),
+              title: const Text('4. Thông báo trên màn hình khóa'),
               subtitle: const Text('Bật "Hiển thị trên màn hình khóa"'),
               trailing: const Icon(Icons.open_in_new, size: 17),
               onTap: () => NativeBridge.openLockScreenNotifSettings(),
             ),
+            if (_deviceInfo['hasOemBattery'] == true) ...[
+              const Divider(height: 1),
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.battery_saver, color: Colors.deepOrange),
+                title: Text('5. ${_deviceInfo['batteryTitle'] ?? 'Quản lý pin hãng'}'),
+                subtitle: Text('${_deviceInfo['batterySubtitle'] ?? 'Chọn Không hạn chế'}'),
+                trailing: const Icon(Icons.open_in_new, size: 17),
+                onTap: () => NativeBridge.openMiuiBatteryNoRestrict(),
+              ),
+            ],
+            if (_deviceInfo['hasOemAutoStart'] == true) ...[
+              const Divider(height: 1),
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.rocket_launch_outlined, color: Colors.deepOrange),
+                title: Text('6. ${_deviceInfo['autoStartTitle'] ?? 'Tự khởi chạy'}'),
+                subtitle: Text('${_deviceInfo['autoStartSubtitle'] ?? 'Khôi phục lịch khi bật máy'}'),
+                trailing: const Icon(Icons.open_in_new, size: 17),
+                onTap: () => NativeBridge.openAutoStartSettings(),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 10),
@@ -1304,12 +1394,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Expanded(
                   child: FilledButton.tonalIcon(
                     onPressed: () async {
+                      await NativeBridge.pickGoogleAccountAndLogin();
+                    },
+                    icon: const Icon(Icons.account_circle_rounded, size: 18),
+                    label: Text(_googleLoggedIn
+                        ? 'Đổi tài khoản trên máy'
+                        : 'Chọn tài khoản trên máy'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
                       await NativeBridge.openGoogleLogin();
                     },
-                    icon: const Icon(Icons.login, size: 18),
-                    label: Text(_googleLoggedIn
-                        ? 'Đổi / Làm mới phiên'
-                        : 'Đăng nhập Google'),
+                    icon: const Icon(Icons.login, size: 16),
+                    label: const Text('Đăng nhập tài khoản khác'),
                   ),
                 ),
                 if (_googleLoggedIn) ...[

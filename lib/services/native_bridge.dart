@@ -110,6 +110,15 @@ class NativeBridge {
     });
   }
 
+  static Future<void> pickGoogleAccountAndLogin() async {
+    await _channel.invokeMethod('pickGoogleAccountAndLogin');
+  }
+
+  static Future<Map<String, dynamic>> getDeviceInfo() async {
+    final res = await _channel.invokeMethod<Map>('getDeviceInfo');
+    return res == null ? {} : Map<String, dynamic>.from(res);
+  }
+
   static Future<bool> getGoogleLoginStatus() async {
     return (await _channel.invokeMethod<bool>('getGoogleLoginStatus')) == true;
   }

@@ -262,7 +262,7 @@ object FormEngine {
         out.put("title", title)
         out.put("expectedConfirmation", confirmMsg)
         out.put("requiresGoogleLogin", requiresGoogleLogin)
-        out.put("anonymousSubmit", !requiresGoogleLogin)
+        out.put("anonymousSubmit", false)
         out.put("totalPages", currentPage + 1)
         out.put("sectionPages", sectionPages)
         out.put("fields", fieldsOut)

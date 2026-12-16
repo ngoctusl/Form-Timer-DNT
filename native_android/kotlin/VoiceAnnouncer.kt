@@ -56,10 +56,24 @@ object VoiceAnnouncer {
                     }?.sortedBy { it.name } ?: emptyList()
 
                     for ((idx, v) in voices.withIndex()) {
-                        val netTag = if (v.isNetworkConnectionRequired) " (Online)" else " (Offline)"
+                        val raw = v.name.lowercase(Locale.ROOT)
+                        val modeTag = if (v.isNetworkConnectionRequired || raw.contains("network")) {
+                            "Trực tuyến - Tự nhiên"
+                        } else {
+                            "Ngoại tuyến"
+                        }
+                        val friendly = when {
+                            raw.contains("gft") -> "Giọng Nữ miền Bắc 1 ($modeTag)"
+                            raw.contains("vie") -> "Giọng Nữ miền Bắc 2 ($modeTag)"
+                            raw.contains("vic") -> "Giọng Nữ miền Nam 1 ($modeTag)"
+                            raw.contains("vid") -> "Giọng Nam miền Bắc ($modeTag)"
+                            raw.contains("vif") -> "Giọng Nam miền Nam ($modeTag)"
+                            raw == "vi-vn-language" -> "Giọng Việt tiêu chuẩn ($modeTag)"
+                            else -> "Giọng Việt #${idx + 1} ($modeTag)"
+                        }
                         arr.put(JSONObject().apply {
                             put("name", v.name)
-                            put("label", "Giọng Việt #${idx + 1}$netTag — ${v.name}")
+                            put("label", friendly)
                         })
                     }
                 } catch (e: Exception) {

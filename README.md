@@ -1,4 +1,4 @@
-# Form Timer - DNT (v1.0.11+12)
+# Form Timer - DNT (v1.0.12+13)
 
 Ứng dụng Android (Flutter + Kotlin Native) giúp **tự động giả lập, hoàn thiện và gửi Google Form đúng khung giờ hàng ngày**:
 - **Độ chính xác lịch tuyệt đối**: Dùng `AlarmManager.setAlarmClock` (mức ưu tiên báo thức cao nhất, vượt chế độ ngủ sâu Doze của Android/HyperOS), chống gửi trùng 2 lần/ngày (`last_run_date`), tự khôi phục lịch khi khởi động lại máy / đổi múi giờ / cấp lại quyền (`BootReceiver`), và tương thích đầy đủ Foreground Service `dataSync` trên Android 14/15.
@@ -8,4 +8,4 @@
 - **Tab 4 — Thông báo**: Ghi lại toàn bộ thao tác thành công, cảnh báo và lỗi hệ thống kèm nút sao chép nhanh nhật ký sửa lỗi.
 
 ## Build APK trên GitHub Actions
-Đẩy thư mục `Form-Timer-DNT` lên GitHub -> tab **Actions** -> workflow **Build Form Timer - DNT APK** tự chạy và xuất file `Form-Timer-DNT-v1.0.11-release.apk` ở cả **Artifacts** lẫn **GitHub Releases**.
+Đẩy thư mục `Form-Timer-DNT` lên GitHub -> tab **Actions** -> workflow **Build Form Timer - DNT APK** tự chạy và xuất file `Form-Timer-DNT-v1.0.12-release.apk` ở cả **Artifacts** lẫn **GitHub Releases**.
