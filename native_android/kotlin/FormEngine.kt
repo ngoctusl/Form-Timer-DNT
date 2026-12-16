@@ -136,7 +136,7 @@ object FormEngine {
         }
     }
 
-    private fun fetchHtml(urlStr: String): Pair<Int, Pair<String, String>> {
+    private fun fetchHtml(urlStr: String, includeCookies: Boolean = true): Pair<Int, Pair<String, String>> {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15000
@@ -144,9 +144,11 @@ object FormEngine {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", UA)
             setRequestProperty("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
-            val cookie = getGoogleCookies(urlStr)
-            if (!cookie.isNullOrBlank()) {
-                setRequestProperty("Cookie", cookie)
+            if (includeCookies) {
+                val cookie = getGoogleCookies(urlStr)
+                if (!cookie.isNullOrBlank()) {
+                    setRequestProperty("Cookie", cookie)
+                }
             }
         }
         val code = conn.responseCode
@@ -160,12 +162,20 @@ object FormEngine {
     fun parseFormHtml(context: Context, viewUrl: String): JSONObject {
         val out = JSONObject()
         val normUrl = normalizeViewUrl(viewUrl)
-        val (code, pair) = fetchHtml(normUrl)
-        val (finalUrl, html) = pair
+        var requiresGoogleLogin = false
+        var (code, pair) = fetchHtml(normUrl, includeCookies = false)
+        var (finalUrl, html) = pair
         if (finalUrl.contains("accounts.google.com")) {
-            val msg = "Biểu mẫu yêu cầu đăng nhập tài khoản Google. Hãy đăng nhập ở tab Cài đặt trước."
-            SystemLogger.log(context, "WARNING", "FormParser", "Form yêu cầu đăng nhập", "$normUrl -> $finalUrl")
-            throw Exception(msg)
+            requiresGoogleLogin = true
+            val authResp = fetchHtml(normUrl, includeCookies = true)
+            code = authResp.first
+            finalUrl = authResp.second.first
+            html = authResp.second.second
+            if (finalUrl.contains("accounts.google.com")) {
+                val msg = "Biểu mẫu yêu cầu đăng nhập tài khoản Google. Hãy đăng nhập ở tab Cài đặt trước."
+                SystemLogger.log(context, "WARNING", "FormParser", "Form yêu cầu đăng nhập", "$normUrl -> $finalUrl")
+                throw Exception(msg)
+            }
         }
         if (code != 200) {
             SystemLogger.log(context, "ERROR", "FormParser", "Lỗi tải biểu mẫu HTTP $code", normUrl)
@@ -251,6 +261,8 @@ object FormEngine {
         out.put("formUrl", normUrl)
         out.put("title", title)
         out.put("expectedConfirmation", confirmMsg)
+        out.put("requiresGoogleLogin", requiresGoogleLogin)
+        out.put("anonymousSubmit", !requiresGoogleLogin)
         out.put("totalPages", currentPage + 1)
         out.put("sectionPages", sectionPages)
         out.put("fields", fieldsOut)
@@ -312,8 +324,11 @@ object FormEngine {
             val responseUrl = toResponseUrl(viewUrl)
             val fields = cfg.optJSONArray("fields") ?: JSONArray()
             val expectedConfirm = cfg.optString("expectedConfirmation", "")
+            val requiresLogin = cfg.optBoolean("requiresGoogleLogin", false)
+            val anonymousSubmit = !requiresLogin && cfg.optBoolean("anonymousSubmit", false)
+            val useCookies = !anonymousSubmit
 
-            val (getCode, getPair) = fetchHtml(viewUrl)
+            val (getCode, getPair) = fetchHtml(viewUrl, includeCookies = useCookies)
             val (getFinalUrl, getHtml) = getPair
             if (getFinalUrl.contains("accounts.google.com")) {
                 val res = SubmitResult(
@@ -437,9 +452,11 @@ object FormEngine {
                 setRequestProperty("Origin", "https://docs.google.com")
                 setRequestProperty("Referer", viewUrl)
                 setRequestProperty("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
-                val cookie = getGoogleCookies(responseUrl)
-                if (!cookie.isNullOrBlank()) {
-                    setRequestProperty("Cookie", cookie)
+                if (useCookies) {
+                    val cookie = getGoogleCookies(responseUrl)
+                    if (!cookie.isNullOrBlank()) {
+                        setRequestProperty("Cookie", cookie)
+                    }
                 }
             }
 

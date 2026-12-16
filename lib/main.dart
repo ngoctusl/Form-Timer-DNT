@@ -788,7 +788,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_form.totalPages > 1)
+            if (_config.totalPages > 1)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Container(
@@ -798,7 +798,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    'Trang ${f.pageIndex + 1} / ${_form.totalPages}',
+                    'Trang ${f.pageIndex + 1} / ${_config.totalPages}',
                     style: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
@@ -1324,6 +1324,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ],
               ],
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: _config.requiresGoogleLogin
+                    ? const Color(0xFFF1F5F9)
+                    : const Color(0xFFF0FDFA),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _config.requiresGoogleLogin
+                      ? const Color(0xFFCBD5E1)
+                      : const Color(0xFF99F6E4),
+                ),
+              ),
+              child: SwitchListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                title: Text(
+                  'Gửi biểu mẫu ẩn danh',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: _config.requiresGoogleLogin
+                        ? Colors.grey.shade500
+                        : const Color(0xFF0F172A),
+                  ),
+                ),
+                subtitle: Text(
+                  _config.requiresGoogleLogin
+                      ? 'Biểu mẫu này bắt buộc đăng nhập Google nên không thể bật chế độ ẩn danh.'
+                      : 'Không đính kèm phiên đăng nhập Google khi gửi biểu mẫu.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: _config.requiresGoogleLogin
+                        ? Colors.grey.shade500
+                        : const Color(0xFF475569),
+                  ),
+                ),
+                value: _config.requiresGoogleLogin ? false : _config.anonymousSubmit,
+                onChanged: _config.requiresGoogleLogin
+                    ? null
+                    : (v) async {
+                        setState(() => _config.anonymousSubmit = v);
+                        await _saveConfigOnly();
+                      },
+              ),
             ),
           ],
         ),

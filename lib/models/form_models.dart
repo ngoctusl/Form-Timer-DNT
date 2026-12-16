@@ -50,6 +50,8 @@ class FormConfig {
   String formUrl;
   String title;
   String expectedConfirmation;
+  bool requiresGoogleLogin;
+  bool anonymousSubmit;
   int totalPages;
   Map<String, int> sectionPages;
   List<FormFieldConfig> fields;
@@ -58,6 +60,8 @@ class FormConfig {
     required this.formUrl,
     required this.title,
     required this.expectedConfirmation,
+    this.requiresGoogleLogin = false,
+    this.anonymousSubmit = true,
     this.totalPages = 1,
     this.sectionPages = const {},
     required this.fields,
@@ -72,6 +76,8 @@ class FormConfig {
         'formUrl': formUrl,
         'title': title,
         'expectedConfirmation': expectedConfirmation,
+        'requiresGoogleLogin': requiresGoogleLogin,
+        'anonymousSubmit': requiresGoogleLogin ? false : anonymousSubmit,
         'totalPages': totalPages,
         if (sectionPages.isNotEmpty) 'sectionPages': sectionPages,
         'fields': fields.map((f) => f.toJson()).toList(),
@@ -81,6 +87,10 @@ class FormConfig {
         formUrl: j['formUrl']?.toString() ?? '',
         title: j['title']?.toString() ?? 'Google Form',
         expectedConfirmation: j['expectedConfirmation']?.toString() ?? '',
+        requiresGoogleLogin: j['requiresGoogleLogin'] == true,
+        anonymousSubmit: j['requiresGoogleLogin'] == true
+            ? false
+            : (j['anonymousSubmit'] ?? true) == true,
         totalPages: (j['totalPages'] as num?)?.toInt() ?? 1,
         sectionPages: (j['sectionPages'] is Map)
             ? Map<String, int>.from((j['sectionPages'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt())))
