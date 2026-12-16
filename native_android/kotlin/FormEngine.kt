@@ -190,13 +190,23 @@ object FormEngine {
         }
 
         val fieldsOut = JSONArray()
+        val sectionPages = JSONObject()
+        var currentPage = 0
         val questions = body.optJSONArray(1)
         if (questions != null) {
             for (i in 0 until questions.length()) {
                 val q = questions.optJSONArray(i) ?: continue
+                val qType = q.optInt(3, 0)
+                if (qType == 8) {
+                    currentPage += 1
+                    val secId = q.optString(0, "")
+                    if (secId.isNotEmpty()) {
+                        sectionPages.put(secId, currentPage)
+                    }
+                    continue
+                }
                 if (q.length() < 5) continue
                 val qTitle = q.optString(1, "")
-                val qType = q.optInt(3, 0)
                 val entries = q.optJSONArray(4) ?: continue
                 if (entries.length() == 0) continue
                 val firstEntry = entries.optJSONArray(0) ?: continue
@@ -204,13 +214,22 @@ object FormEngine {
                 if (entryId.isEmpty()) continue
                 val isReq = firstEntry.length() > 2 && firstEntry.optInt(2, 0) == 1
                 val optsOut = JSONArray()
+                val optRoutes = JSONObject()
                 val rawOpts = firstEntry.optJSONArray(1)
                 if (rawOpts != null) {
                     for (j in 0 until rawOpts.length()) {
                         val optArr = rawOpts.optJSONArray(j)
                         if (optArr != null && optArr.length() > 0 && !optArr.isNull(0)) {
                             val label = optArr.optString(0, "")
-                            if (label.isNotEmpty()) optsOut.put(label)
+                            if (label.isNotEmpty()) {
+                                optsOut.put(label)
+                                if (optArr.length() > 2 && !optArr.isNull(2)) {
+                                    val navTarget = optArr.optString(2, "")
+                                    if (navTarget.isNotEmpty() && navTarget != "-1") {
+                                        optRoutes.put(label, navTarget)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -221,6 +240,10 @@ object FormEngine {
                     put("requiredField", isReq)
                     put("options", optsOut)
                     put("value", if (optsOut.length() > 0) optsOut.getString(0) else "")
+                    put("pageIndex", currentPage)
+                    if (optRoutes.length() > 0) {
+                        put("optionRoutes", optRoutes)
+                    }
                 })
             }
         }
@@ -228,6 +251,8 @@ object FormEngine {
         out.put("formUrl", normUrl)
         out.put("title", title)
         out.put("expectedConfirmation", confirmMsg)
+        out.put("totalPages", currentPage + 1)
+        out.put("sectionPages", sectionPages)
         out.put("fields", fieldsOut)
         SystemLogger.log(
             context,
@@ -328,11 +353,51 @@ object FormEngine {
                 ?: cfg.optString("title", "Google Form")
 
             val fbzx = Regex("name=\"fbzx\"\\s+value=\"([^\"]+)\"").find(getHtml)?.groupValues?.get(1) ?: ""
-            val pageHistory = Regex("name=\"pageHistory\"\\s+value=\"([^\"]*)\"").find(getHtml)?.groupValues?.get(1) ?: "0"
+            val basePageHistory = Regex("name=\"pageHistory\"\\s+value=\"([^\"]*)\"").find(getHtml)?.groupValues?.get(1) ?: "0"
+            val totalPages = cfg.optInt("totalPages", 1)
+            val sectionPages = cfg.optJSONObject("sectionPages") ?: JSONObject()
+
+            val visitedPages = mutableListOf(0)
+            if (totalPages > 1) {
+                var currPage = 0
+                var guard = 0
+                while (guard < totalPages) {
+                    guard += 1
+                    var nextTarget: String? = null
+                    for (i in 0 until fields.length()) {
+                        val f = fields.getJSONObject(i)
+                        if (f.optInt("pageIndex", 0) == currPage) {
+                            val routes = f.optJSONObject("optionRoutes")
+                            val sel = f.optString("value", "")
+                            if (routes != null && sel.isNotEmpty() && routes.has(sel)) {
+                                nextTarget = routes.optString(sel, "")
+                                break
+                            }
+                        }
+                    }
+                    if (nextTarget == "-2") {
+                        break
+                    }
+                    val nextPage = if (!nextTarget.isNullOrEmpty() && sectionPages.has(nextTarget)) {
+                        sectionPages.optInt(nextTarget, currPage + 1)
+                    } else {
+                        currPage + 1
+                    }
+                    if (nextPage in 0 until totalPages && !visitedPages.contains(nextPage)) {
+                        visitedPages.add(nextPage)
+                        currPage = nextPage
+                    } else {
+                        break
+                    }
+                }
+            }
+            val pageHistory = if (totalPages > 1) visitedPages.joinToString(",") else basePageHistory
 
             val params = mutableListOf<Pair<String, String>>()
             for (i in 0 until fields.length()) {
                 val f = fields.getJSONObject(i)
+                val fPage = f.optInt("pageIndex", 0)
+                if (totalPages > 1 && !visitedPages.contains(fPage)) continue
                 val entryId = f.optString("entryId", "").trim()
                 val value = f.optString("value", "")
                 val type = f.optInt("type", 0)

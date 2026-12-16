@@ -3,6 +3,7 @@ name: Build Form Timer - DNT APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
@@ -10,16 +11,34 @@ permissions:
 
 jobs:
   build:
+    name: Build & Release Android APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read app version
+        id: ver
+        run: |
+          VER=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:\s*([^+[:space:]]+).*//')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Detected version: v$VER"
 
       - name: Setup Java 17
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/pubspec.lock', '**/pubspec.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -41,23 +60,47 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
 
-      - name: Build Release APK
-        run: flutter build apk --release
+      - name: Build Release APK (with retry)
+        run: |
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt/3..."
+            if flutter build apk --release; then
+              exit 0
+            fi
+            echo "Build failed, waiting 15s before retry..."
+            sleep 15
+          done
+          exit 1
 
       - name: Rename APK
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.07-release.apk
+          VER="${{ steps.ver.outputs.version }}"
+          cp build/app/outputs/flutter-apk/app-release.apk "Form-Timer-DNT-v${VER}-release.apk"
 
-      - name: Upload APK Artifact
+      - name: Publish Direct APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Form Timer - DNT v${{ steps.ver.outputs.version }}
+          make_latest: true
+          body: |
+            ### Tải trực tiếp file cài đặt Android (không nén ZIP):
+            - `Form-Timer-DNT-v${{ steps.ver.outputs.version }}-release.apk`
+          files: Form-Timer-DNT-v${{ steps.ver.outputs.version }}-release.apk
+
+      - name: Print Direct Download Link to Actions Summary
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          BASE="${{ github.server_url }}/${{ github.repository }}/releases/download/v${VER}"
+          {
+            echo "## Tải trực tiếp APK v${VER}"
+            echo "- **Android (.apk):** [Form-Timer-DNT-v${VER}-release.apk](${BASE}/Form-Timer-DNT-v${VER}-release.apk)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK Artifact (optional)
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: Form-Timer-DNT-v1.0.07-APK
-          path: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.07-release.apk
-
-      - name: Publish APK to GitHub Release
-        uses: softprops/action-gh-release@v2
-        continue-on-error: true
-        with:
-          tag_name: v1.0.07
-          name: Form Timer - DNT v1.0.07
-          files: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.07-release.apk
+          name: Form-Timer-DNT-v${{ steps.ver.outputs.version }}-APK
+          path: Form-Timer-DNT-v${{ steps.ver.outputs.version }}-release.apk
+          retention-days: 1

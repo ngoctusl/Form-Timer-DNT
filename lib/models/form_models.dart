@@ -7,6 +7,8 @@ class FormFieldConfig {
   final bool requiredField;
   final List<String> options;
   String value;
+  final int pageIndex;
+  final Map<String, String> optionRoutes;
 
   FormFieldConfig({
     required this.entryId,
@@ -15,6 +17,8 @@ class FormFieldConfig {
     required this.requiredField,
     required this.options,
     required this.value,
+    this.pageIndex = 0,
+    this.optionRoutes = const {},
   });
 
   Map<String, dynamic> toJson() => {
@@ -24,6 +28,8 @@ class FormFieldConfig {
         'requiredField': requiredField,
         'options': options,
         'value': value,
+        'pageIndex': pageIndex,
+        if (optionRoutes.isNotEmpty) 'optionRoutes': optionRoutes,
       };
 
   factory FormFieldConfig.fromJson(Map<String, dynamic> j) => FormFieldConfig(
@@ -33,6 +39,10 @@ class FormFieldConfig {
         requiredField: j['requiredField'] == true,
         options: (j['options'] as List?)?.map((e) => e.toString()).toList() ?? [],
         value: j['value']?.toString() ?? '',
+        pageIndex: (j['pageIndex'] as num?)?.toInt() ?? 0,
+        optionRoutes: (j['optionRoutes'] is Map)
+            ? Map<String, String>.from((j['optionRoutes'] as Map).map((k, v) => MapEntry(k.toString(), v.toString())))
+            : const {},
       );
 }
 
@@ -40,12 +50,16 @@ class FormConfig {
   String formUrl;
   String title;
   String expectedConfirmation;
+  int totalPages;
+  Map<String, int> sectionPages;
   List<FormFieldConfig> fields;
 
   FormConfig({
     required this.formUrl,
     required this.title,
     required this.expectedConfirmation,
+    this.totalPages = 1,
+    this.sectionPages = const {},
     required this.fields,
   });
 
@@ -58,6 +72,8 @@ class FormConfig {
         'formUrl': formUrl,
         'title': title,
         'expectedConfirmation': expectedConfirmation,
+        'totalPages': totalPages,
+        if (sectionPages.isNotEmpty) 'sectionPages': sectionPages,
         'fields': fields.map((f) => f.toJson()).toList(),
       };
 
@@ -65,6 +81,10 @@ class FormConfig {
         formUrl: j['formUrl']?.toString() ?? '',
         title: j['title']?.toString() ?? 'Google Form',
         expectedConfirmation: j['expectedConfirmation']?.toString() ?? '',
+        totalPages: (j['totalPages'] as num?)?.toInt() ?? 1,
+        sectionPages: (j['sectionPages'] is Map)
+            ? Map<String, int>.from((j['sectionPages'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt())))
+            : const {},
         fields: (j['fields'] as List?)
                 ?.map((e) => FormFieldConfig.fromJson(Map<String, dynamic>.from(e)))
                 .toList() ??
