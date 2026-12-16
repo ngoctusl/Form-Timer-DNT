@@ -514,9 +514,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 color: const Color(0xFFCCFBF1),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Text(
+              child: const Text(
                 AppVersion.version,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF0F766E),

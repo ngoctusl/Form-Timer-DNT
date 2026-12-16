@@ -57,6 +57,19 @@ def main():
             txt = txt.replace("flutter.minSdkVersion", "24")
             app_gradle.write_text(txt, encoding="utf-8")
 
+    widget_test = ROOT / "test" / "widget_test.dart"
+    if widget_test.exists() and "MyApp" in widget_test.read_text(encoding="utf-8"):
+        widget_test.write_text(
+            "import 'package:flutter_test/flutter_test.dart';\n"
+            "import 'package:autoform_dnt/app_version.dart';\n\n"
+            "void main() {\n"
+            "  test('AppVersion is defined', () {\n"
+            "    expect(AppVersion.version.isNotEmpty, isTrue);\n"
+            "  });\n"
+            "}\n",
+            encoding="utf-8",
+        )
+
     print("Native Android configs applied successfully.")
 
 

@@ -46,18 +46,18 @@ jobs:
 
       - name: Rename APK
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.06-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.07-release.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Form-Timer-DNT-v1.0.06-APK
-          path: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.06-release.apk
+          name: Form-Timer-DNT-v1.0.07-APK
+          path: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.07-release.apk
 
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         continue-on-error: true
         with:
-          tag_name: v1.0.06
-          name: Form Timer - DNT v1.0.06
-          files: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.06-release.apk
+          tag_name: v1.0.07
+          name: Form Timer - DNT v1.0.07
+          files: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.07-release.apk
