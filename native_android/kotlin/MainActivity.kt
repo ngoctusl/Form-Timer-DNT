@@ -357,7 +357,7 @@ class MainActivity : FlutterActivity() {
                 "oemLabel" to "Xiaomi / HyperOS - MIUI",
                 "hasOemBattery" to true,
                 "batteryTitle" to "Tiết kiệm pin HyperOS / MIUI",
-                "batterySubtitle" to "Chọn "Không hạn chế" trong quản lý pin Xiaomi",
+                "batterySubtitle" to "Chọn 'Không hạn chế' trong quản lý pin Xiaomi",
                 "hasOemAutoStart" to true,
                 "autoStartTitle" to "Tự khởi chạy (Autostart Xiaomi/Redmi)",
                 "autoStartSubtitle" to "Khôi phục lịch ngay khi khởi động lại máy"
@@ -368,7 +368,7 @@ class MainActivity : FlutterActivity() {
                 "oemLabel" to "Samsung One UI",
                 "hasOemBattery" to true,
                 "batteryTitle" to "Chống ngủ sâu Samsung (Device Care)",
-                "batterySubtitle" to "Chọn Pin -> "Không bị hạn chế" và bỏ khỏi ứng dụng ngủ",
+                "batterySubtitle" to "Chọn Pin -> 'Không bị hạn chế' và bỏ khỏi ứng dụng ngủ",
                 "hasOemAutoStart" to false,
                 "autoStartTitle" to "",
                 "autoStartSubtitle" to ""
@@ -379,7 +379,7 @@ class MainActivity : FlutterActivity() {
                 "oemLabel" to "OPPO / Realme / OnePlus (ColorOS)",
                 "hasOemBattery" to true,
                 "batteryTitle" to "Cho phép hoạt động nền (ColorOS)",
-                "batterySubtitle" to "Bật "Cho phép hoạt động nền" trong mục Pin",
+                "batterySubtitle" to "Bật 'Cho phép hoạt động nền' trong mục Pin",
                 "hasOemAutoStart" to true,
                 "autoStartTitle" to "Tự khởi chạy (ColorOS / Realme UI)",
                 "autoStartSubtitle" to "Cho phép app tự khởi chạy lại sau khi bật máy"
