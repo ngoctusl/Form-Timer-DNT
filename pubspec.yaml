@@ -1,0 +1,21 @@
+name: autoform_dnt
+description: Form Timer - DNT - App tự động giả lập, điền và nộp Google Form đúng giờ tuyệt đối theo lịch hàng ngày, kèm xác thực máy chủ, giọng đọc tiếng Việt và nhật ký lỗi hệ thống.
+publish_to: 'none'
+version: 1.0.05+6
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  shared_preferences: ^2.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
