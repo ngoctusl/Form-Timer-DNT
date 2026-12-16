@@ -757,7 +757,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           _snack('Đã lưu dữ liệu điền biểu mẫu.');
                         },
                   icon: const Icon(Icons.save_outlined, size: 18),
-                  label: const Text('Lưu dữ liệu'),
+                  label: const Text('Lưu'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1034,9 +1034,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                  s.windowMinutes > 0
-                                      ? '${s.label} • Ngẫu nhiên trong ${s.windowMinutes} phút'
-                                      : '${s.label} • Gửi đúng giờ cố định',
+                                  '${s.label} • ${s.windowLabel}',
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey.shade700)),

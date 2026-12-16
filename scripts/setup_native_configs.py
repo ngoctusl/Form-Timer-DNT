@@ -48,6 +48,13 @@ def main():
                 txt = txt.replace("mavenCentral()", f"{mirror}\n        mavenCentral()")
                 top_gradle.write_text(txt, encoding="utf-8")
 
+    ks_src = NATIVE_TPL / "keystore" / "form_timer_dnt_release.jks"
+    ks_dst = ANDROID / "app" / "form_timer_dnt_release.jks"
+    has_ks = False
+    if ks_src.exists():
+        shutil.copy2(ks_src, ks_dst)
+        has_ks = True
+
     for gradle_name in ["build.gradle.kts", "build.gradle"]:
         app_gradle = ANDROID / "app" / gradle_name
         if app_gradle.exists():
@@ -55,6 +62,39 @@ def main():
             txt = re.sub(r'namespace\s*=?\s*["\'][^"\']+["\']', 'namespace = "com.dnt.autoform"', txt)
             txt = re.sub(r'applicationId\s*=?\s*["\'][^"\']+["\']', 'applicationId = "com.dnt.autoform"', txt)
             txt = txt.replace("flutter.minSdkVersion", "24")
+
+            if has_ks and "form_timer_dnt_release.jks" not in txt:
+                if gradle_name.endswith(".kts"):
+                    signing_block = (
+                        '    signingConfigs {\n'
+                        '        create("release") {\n'
+                        '            storeFile = file("form_timer_dnt_release.jks")\n'
+                        '            storePassword = "DntFormTimer#2026"\n'
+                        '            keyAlias = "form_timer_dnt"\n'
+                        '            keyPassword = "DntFormTimer#2026"\n'
+                        '        }\n'
+                        '    }\n'
+                        '    buildTypes {'
+                    )
+                    if "buildTypes {" in txt:
+                        txt = txt.replace("buildTypes {", signing_block, 1)
+                    txt = txt.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
+                else:
+                    signing_block = (
+                        '    signingConfigs {\n'
+                        '        release {\n'
+                        '            storeFile file("form_timer_dnt_release.jks")\n'
+                        '            storePassword "DntFormTimer#2026"\n'
+                        '            keyAlias "form_timer_dnt"\n'
+                        '            keyPassword "DntFormTimer#2026"\n'
+                        '        }\n'
+                        '    }\n'
+                        '    buildTypes {'
+                    )
+                    if "buildTypes {" in txt:
+                        txt = txt.replace("buildTypes {", signing_block, 1)
+                    txt = txt.replace("signingConfigs.debug", "signingConfigs.release")
+
             app_gradle.write_text(txt, encoding="utf-8")
 
     widget_test = ROOT / "test" / "widget_test.dart"

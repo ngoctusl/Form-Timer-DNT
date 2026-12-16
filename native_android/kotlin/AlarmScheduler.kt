@@ -100,11 +100,11 @@ object AlarmScheduler {
         val hour = schedule.optInt("hour", 13)
         val minute = schedule.optInt("minute", 27)
         val startTotalMin = hour * 60 + minute
-        val jitterFallback = schedule.optInt("jitterMinutes", 0).coerceIn(0, 360)
+        val jitterFallback = schedule.optInt("jitterMinutes", 0).coerceIn(0, 1439)
         val endHour = if (schedule.has("endHour")) schedule.optInt("endHour", hour) else ((startTotalMin + jitterFallback) / 60) % 24
         val endMinute = if (schedule.has("endMinute")) schedule.optInt("endMinute", minute) else (startTotalMin + jitterFallback) % 60
         val endTotalMin = endHour * 60 + endMinute
-        val windowMin = if (endTotalMin > startTotalMin) (endTotalMin - startTotalMin).coerceIn(0, 360) else 0
+        val windowMin = if (endTotalMin > startTotalMin) (endTotalMin - startTotalMin).coerceIn(0, 1439) else 0
         val label = schedule.optString("label", "Lịch tự động")
         val daysArr = schedule.optJSONArray("daysOfWeek") ?: JSONArray("[1,2,3,4,5]")
         val allowedDays = mutableSetOf<Int>()

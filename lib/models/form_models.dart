@@ -267,6 +267,17 @@ class ScheduleItem {
     return diff > 0 ? diff : 0;
   }
 
+  String get windowLabel {
+    final mins = windowMinutes;
+    if (mins <= 0) return 'Gửi đúng giờ cố định';
+    if (mins < 60) return 'Ngẫu nhiên trong $mins phút';
+    final h = mins ~/ 60;
+    final m = mins % 60;
+    return m == 0
+        ? 'Ngẫu nhiên trong $h giờ'
+        : 'Ngẫu nhiên trong $h giờ $m phút';
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'label': label,
