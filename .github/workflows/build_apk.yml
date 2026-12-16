@@ -20,7 +20,7 @@ jobs:
       - name: Read app version
         id: ver
         run: |
-          VER=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:\s*([^+[:space:]]+).*//')
+          VER=$(awk -F': *' '/^version:/{print $2; exit}' pubspec.yaml | cut -d'+' -f1 | tr -d '[:space:]')
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "Detected version: v$VER"
 
