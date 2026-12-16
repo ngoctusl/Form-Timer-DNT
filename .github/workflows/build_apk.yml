@@ -16,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -31,7 +31,7 @@ jobs:
       - name: Generate Android scaffold if missing
         run: |
           if [ ! -f "android/gradlew" ]; then
-            flutter create --platforms=android --org=com.dnt.autoform .
+            flutter create --platforms=android --org=com.dnt.autoform --project-name autoform_dnt .
           fi
           python3 scripts/setup_native_configs.py
 
@@ -46,18 +46,18 @@ jobs:
 
       - name: Rename APK
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.05-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.06-release.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Form-Timer-DNT-v1.0.05-APK
-          path: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.05-release.apk
+          name: Form-Timer-DNT-v1.0.06-APK
+          path: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.06-release.apk
 
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         continue-on-error: true
         with:
-          tag_name: v1.0.05
-          name: Form Timer - DNT v1.0.05
-          files: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.05-release.apk
+          tag_name: v1.0.06
+          name: Form Timer - DNT v1.0.06
+          files: build/app/outputs/flutter-apk/Form-Timer-DNT-v1.0.06-release.apk
