@@ -593,8 +593,26 @@ object FormEngine {
             "Submit another response"
         )
 
-        val matchedExpected = expectedConfirm.isNotBlank() && html.contains(expectedConfirm, ignoreCase = true)
-        val matchedStandard = standardConfirmMarkers.any { html.contains(it, ignoreCase = true) }
+        val stillHasUnfinishedForm = html.contains("FB_PUBLIC_LOAD_DATA_", ignoreCase = true) ||
+            html.contains("/formResponse\"", ignoreCase = true) ||
+            html.contains("freebirdFormviewerViewFormContentWrapper", ignoreCase = true)
+        if (stillHasUnfinishedForm) {
+            return SubmitResult(
+                status = "VALIDATION_ERROR",
+                httpCode = httpCode,
+                serverMessage = "Máy chủ trả lại trang biểu mẫu chưa nộp (có thể câu hỏi hoặc lựa chọn trên Google Form đã thay đổi). Hãy tải lại biểu mẫu ở tab Cài đặt.",
+                formTitle = formTitle,
+                htmlSnippet = extractTextSnippet(html),
+                timestamp = timestamp
+            )
+        }
+
+        val visibleHtml = html.replace(Regex("<script[^>]*>.*?</script>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), "")
+        val matchedExpected = expectedConfirm.isNotBlank() && (
+            extractedConfirm.contains(expectedConfirm, ignoreCase = true) ||
+            visibleHtml.contains(expectedConfirm, ignoreCase = true)
+        )
+        val matchedStandard = standardConfirmMarkers.any { visibleHtml.contains(it, ignoreCase = true) }
 
         return if (matchedExpected || matchedStandard) {
             val proofMsg = when {

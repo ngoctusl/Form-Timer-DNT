@@ -1,7 +1,7 @@
 name: autoform_dnt
 description: Form Timer - DNT - App tự động giả lập, điền và nộp Google Form đúng giờ tuyệt đối theo lịch hàng ngày, kèm xác thực máy chủ, giọng đọc tiếng Việt và nhật ký lỗi hệ thống.
 publish_to: 'none'
-version: 1.0.17+18
+version: 1.0.18+19
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
