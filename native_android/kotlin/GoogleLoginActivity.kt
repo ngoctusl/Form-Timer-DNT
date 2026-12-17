@@ -82,6 +82,18 @@ class GoogleLoginActivity : Activity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     cm.flush()
+                    if (FormEngine.isGoogleLoggedIn()) {
+                        titleTv.text = "Đã đăng nhập ✓ — Bấm Xong"
+                        view?.evaluateJavascript(
+                            "(function(){var t=document.body?document.body.innerText:'';var m=t.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/);return m?m[0]:'';})()"
+                        ) { res ->
+                            val clean = res?.trim('"')?.trim() ?: ""
+                            if (clean.contains("@") && !clean.equals("null", true)) {
+                                FormEngine.saveGoogleEmail(applicationContext, clean)
+                                titleTv.text = "Đã đăng nhập ($clean) ✓"
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -90,6 +102,10 @@ class GoogleLoginActivity : Activity() {
         root.addView(webView)
         setContentView(root)
 
+        val hintEmail = intent.getStringExtra("hint_email") ?: ""
+        if (hintEmail.isNotBlank()) {
+            FormEngine.saveGoogleEmail(applicationContext, hintEmail)
+        }
         val startUrl = intent.getStringExtra("start_url")
             ?: "https://accounts.google.com/ServiceLogin?continue=https://docs.google.com/forms/"
         webView.loadUrl(startUrl)

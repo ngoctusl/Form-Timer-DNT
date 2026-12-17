@@ -123,6 +123,14 @@ class NativeBridge {
     return (await _channel.invokeMethod<bool>('getGoogleLoginStatus')) == true;
   }
 
+  static Future<Map<String, dynamic>> getGoogleAccountInfo() async {
+    final res = await _channel.invokeMethod<Map>('getGoogleAccountInfo');
+    return {
+      'loggedIn': res?['loggedIn'] == true,
+      'email': (res?['email'] ?? '').toString(),
+    };
+  }
+
   static Future<void> logoutGoogle() async {
     await _channel.invokeMethod('logoutGoogle');
   }

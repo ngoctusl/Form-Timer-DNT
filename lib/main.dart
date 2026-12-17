@@ -102,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _eventFilter = 'ALL';
   String _nextRunSummary = '';
   bool _googleLoggedIn = false;
+  String _googleEmail = '';
   Map<String, dynamic> _deviceInfo = {};
   Map<String, bool> _perms = {
     'exactAlarm': false,
@@ -140,6 +141,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshSystemState();
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      if (_configDebounce?.isActive == true) {
+        _configDebounce?.cancel();
+        _saveConfigOnly();
+      }
+      if (_voiceDebounce?.isActive == true) {
+        _voiceDebounce?.cancel();
+        _saveVoiceOnly();
+      }
     }
   }
 
@@ -170,7 +181,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _refreshSystemState();
     await _loadVoices();
     if (mounted) {
-      setState(() {});
+      setState(() {
+        _formReloadNonce++;
+      });
       _promptMissingPermissionsOnce();
     }
   }
@@ -192,6 +205,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _saveConfigOnly() async {
+    _configDebounce?.cancel();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('ui_form_config', jsonEncode(_config.toJson()));
     try {
@@ -255,7 +269,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final events = await NativeBridge.getSystemEvents();
       final perms = await NativeBridge.getPermissionStatus();
       final deviceInfo = await NativeBridge.getDeviceInfo();
-      final loggedIn = await NativeBridge.getGoogleLoginStatus();
+      final acctInfo = await NativeBridge.getGoogleAccountInfo();
       final nextRun = await NativeBridge.getNextRunSummary();
       if (mounted) {
         setState(() {
@@ -263,7 +277,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _events = events;
           _perms = perms;
           _deviceInfo = deviceInfo;
-          _googleLoggedIn = loggedIn;
+          _googleLoggedIn = acctInfo['loggedIn'] == true;
+          _googleEmail = (acctInfo['email'] ?? '').toString();
           _nextRunSummary = nextRun;
         });
       }
@@ -745,6 +760,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   onPressed: _busy
                       ? null
                       : () async {
+                          FocusScope.of(context).unfocus();
                           await _saveConfigOnly();
                           await NativeBridge.logSystemEvent(
                             level: 'SUCCESS',
@@ -877,6 +893,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               )
             else if (f.options.isNotEmpty)
               DropdownButtonFormField<String>(
+                key: ValueKey('dd_${f.entryId}_${_config.formUrl}_$_formReloadNonce'),
                 isExpanded: true,
                 value: f.options.contains(f.value) ? f.value : f.options.first,
                 items: f.options
@@ -1384,9 +1401,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           iconColor: _googleLoggedIn ? Colors.green.shade700 : Colors.grey.shade700,
           title: 'Tài khoản Google',
           subtitle: _googleLoggedIn
-              ? 'Đã lưu phiên đăng nhập Google ✓'
+              ? (_googleEmail.isNotEmpty
+                  ? 'Đang đăng nhập: $_googleEmail ✓'
+                  : 'Đã lưu phiên đăng nhập Google ✓')
               : 'Chưa đăng nhập (chỉ cần nếu Form khóa tài khoản)',
           children: [
+            if (_googleLoggedIn)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle, color: Colors.green.shade700, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Phiên Google đang hoạt động',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
+                          ),
+                          if (_googleEmail.isNotEmpty)
+                            Text(
+                              _googleEmail,
+                              style: const TextStyle(fontSize: 12.5, color: Color(0xFF047857)),
+                            ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        await NativeBridge.logoutGoogle();
+                        await _refreshSystemState();
+                        _snack('Đã đăng xuất phiên Google.');
+                      },
+                      style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+                      child: const Text('Đăng xuất'),
+                    ),
+                  ],
+                ),
+              ),
             Row(
               children: [
                 Expanded(

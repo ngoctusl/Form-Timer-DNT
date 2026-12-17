@@ -69,14 +69,27 @@ object FormEngine {
             .edit().putString(KEY_LOGS, "[]").apply()
     }
 
+    fun saveGoogleEmail(context: Context, email: String) {
+        if (email.isBlank()) return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString("google_account_email", email.trim()).apply()
+    }
+
+    fun getGoogleEmail(context: Context): String {
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("google_account_email", "") ?: ""
+    }
+
     fun getGoogleCookies(url: String): String? {
         return try {
             val cm = CookieManager.getInstance()
             val c1 = cm.getCookie(url)
             val c2 = cm.getCookie("https://docs.google.com")
+            val c3 = cm.getCookie("https://google.com")
             when {
                 !c1.isNullOrBlank() -> c1
                 !c2.isNullOrBlank() -> c2
+                !c3.isNullOrBlank() -> c3
                 else -> null
             }
         } catch (_: Exception) {
@@ -86,18 +99,27 @@ object FormEngine {
 
     fun isGoogleLoggedIn(): Boolean {
         return try {
-            val c = CookieManager.getInstance().getCookie("https://docs.google.com") ?: ""
-            c.contains("SID=") || c.contains("SSID=") || c.contains("SAPISID=")
+            val cm = CookieManager.getInstance()
+            val combined = listOf(
+                cm.getCookie("https://docs.google.com") ?: "",
+                cm.getCookie("https://docs.google.com/forms/") ?: "",
+                cm.getCookie("https://accounts.google.com") ?: "",
+                cm.getCookie("https://google.com") ?: ""
+            ).joinToString("; ")
+            val markers = listOf("SID=", "SSID=", "SAPISID=", "HSID=", "LSID=", "__Secure-1PSID=", "__Secure-3PSID=", "OSID=")
+            markers.any { combined.contains(it) }
         } catch (_: Exception) {
             false
         }
     }
 
-    fun clearGoogleSession() {
+    fun clearGoogleSession(context: Context? = null) {
         try {
             val cm = CookieManager.getInstance()
             cm.removeAllCookies(null)
             cm.flush()
+            context?.applicationContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                ?.edit()?.remove("google_account_email")?.apply()
         } catch (_: Exception) {
         }
     }

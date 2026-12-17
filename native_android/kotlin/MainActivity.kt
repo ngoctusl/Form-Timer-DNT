@@ -41,6 +41,7 @@ class MainActivity : FlutterActivity() {
             }
             startActivity(Intent(this, GoogleLoginActivity::class.java).apply {
                 putExtra("start_url", loginUrl)
+                if (!email.isNullOrBlank()) putExtra("hint_email", email)
             })
         }
     }
@@ -180,8 +181,13 @@ class MainActivity : FlutterActivity() {
                     "getGoogleLoginStatus" -> {
                         result.success(FormEngine.isGoogleLoggedIn())
                     }
+                    "getGoogleAccountInfo" -> {
+                        val logged = FormEngine.isGoogleLoggedIn()
+                        val email = if (logged) FormEngine.getGoogleEmail(applicationContext) else ""
+                        result.success(mapOf("loggedIn" to logged, "email" to email))
+                    }
                     "logoutGoogle" -> {
-                        FormEngine.clearGoogleSession()
+                        FormEngine.clearGoogleSession(applicationContext)
                         SystemLogger.log(applicationContext, "INFO", "GoogleLogin", "Đã đăng xuất phiên Google", "")
                         result.success(true)
                     }
