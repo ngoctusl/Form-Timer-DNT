@@ -179,7 +179,7 @@ class MainActivity : FlutterActivity() {
                         result.success(detectOemInfo())
                     }
                     "checkAppUpdate" -> {
-                        val curVer = call.argument<String>("currentVersion") ?: "1.0.19"
+                        val curVer = call.argument<String>("currentVersion") ?: "1.0.20"
                         ioExecutor.execute {
                             val res = AppUpdater.checkForUpdate(applicationContext, curVer)
                             runOnUiThread { result.success(res.toString()) }

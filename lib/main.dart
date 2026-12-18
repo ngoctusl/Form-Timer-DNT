@@ -305,9 +305,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
         content: Text(
-          'Phiên bản mới v$_latestVersion đã được tự động tải xuống sẵn sàng trên máy.
-
-Hãy ấn nút "Cập nhật" bên dưới để cài đặt ngay (giữ nguyên toàn bộ dữ liệu và lịch đã lưu).',
+          'Phiên bản mới v$_latestVersion đã được tự động tải xuống sẵn sàng trên máy.\n\nHãy ấn nút "Cập nhật" bên dưới để cài đặt ngay (giữ nguyên toàn bộ dữ liệu và lịch đã lưu).',
         ),
         actions: [
           TextButton(
