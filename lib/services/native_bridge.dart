@@ -167,4 +167,29 @@ class NativeBridge {
   static Future<void> openAutoStartSettings() async {
     await _channel.invokeMethod('openAutoStartSettings');
   }
+
+  static Future<Map<String, dynamic>> checkAppUpdate(String currentVersion) async {
+    final raw = await _channel.invokeMethod<String>('checkAppUpdate', {
+      'currentVersion': currentVersion,
+    });
+    return Map<String, dynamic>.from(jsonDecode(raw ?? '{}'));
+  }
+
+  static Future<Map<String, dynamic>> downloadAppUpdate({
+    required String downloadUrl,
+    required String latestVersion,
+  }) async {
+    final raw = await _channel.invokeMethod<String>('downloadAppUpdate', {
+      'downloadUrl': downloadUrl,
+      'latestVersion': latestVersion,
+    });
+    return Map<String, dynamic>.from(jsonDecode(raw ?? '{}'));
+  }
+
+  static Future<String> installAppUpdate(String apkPath) async {
+    return (await _channel.invokeMethod<String>('installAppUpdate', {
+          'apkPath': apkPath,
+        })) ??
+        'ERROR';
+  }
 }

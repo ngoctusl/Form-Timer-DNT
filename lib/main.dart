@@ -111,6 +111,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   };
   bool _busy = false;
   bool _checkedStartupPerms = false;
+  bool _autoDownloadUpdate = true;
+  bool _checkingUpdate = false;
+  bool _downloadingUpdate = false;
+  bool _updateAvailable = false;
+  bool _updateDownloaded = false;
+  bool _promptedUpdateDialog = false;
+  String _latestVersion = '';
+  String _updateDownloadUrl = '';
+  String _updateApkPath = '';
 
   Timer? _configDebounce;
   Timer? _voiceDebounce;
@@ -171,6 +180,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (voiceRaw != null) {
       _voice = VoiceSettings.fromJson(jsonDecode(voiceRaw));
     }
+    _autoDownloadUpdate = prefs.getBool('ui_auto_download_update') ?? true;
     _urlController.text = _config.formUrl;
     _successMsgController.text = _voice.successMessage;
     _failMsgController.text = _voice.failureMessage;
@@ -185,7 +195,136 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _formReloadNonce++;
       });
       _promptMissingPermissionsOnce();
+      _checkAndAutoDownloadUpdate(manual: false);
     }
+  }
+
+  Future<void> _setAutoDownloadUpdate(bool val) async {
+    setState(() => _autoDownloadUpdate = val);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('ui_auto_download_update', val);
+    if (val && _updateAvailable && !_updateDownloaded && !_downloadingUpdate) {
+      _downloadAvailableUpdate(showPromptAfter: true);
+    }
+  }
+
+  Future<void> _checkAndAutoDownloadUpdate({required bool manual}) async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final info = await NativeBridge.checkAppUpdate(AppVersion.version);
+      final hasUpdate = info['hasUpdate'] == true;
+      final latest = (info['latestVersion'] ?? '').toString();
+      final dlUrl = (info['downloadUrl'] ?? '').toString();
+      final downloaded = info['downloaded'] == true;
+      final apkPath = (info['apkPath'] ?? '').toString();
+      if (!mounted) return;
+      setState(() {
+        _updateAvailable = hasUpdate;
+        _latestVersion = latest;
+        _updateDownloadUrl = dlUrl;
+        _updateDownloaded = downloaded;
+        _updateApkPath = apkPath;
+      });
+      if (hasUpdate) {
+        if (downloaded && apkPath.isNotEmpty) {
+          if (manual || !_promptedUpdateDialog) {
+            _promptedUpdateDialog = true;
+            _showInstallUpdateDialog();
+          }
+        } else if (_autoDownloadUpdate && dlUrl.isNotEmpty) {
+          await _downloadAvailableUpdate(showPromptAfter: true);
+        } else if (manual) {
+          _snack('Có phiên bản mới v$latest. Hãy bấm Tải bản mới hoặc bật Tự động tải.');
+        }
+      } else if (manual) {
+        _snack('Bạn đang dùng phiên bản mới nhất (${AppVersion.version}).');
+      }
+    } catch (_) {
+      if (manual && mounted) {
+        _snack('Không kiểm tra được bản cập nhật lúc này.', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  Future<void> _downloadAvailableUpdate({bool showPromptAfter = false}) async {
+    if (_downloadingUpdate || _updateDownloadUrl.isEmpty || _latestVersion.isEmpty) {
+      return;
+    }
+    setState(() => _downloadingUpdate = true);
+    try {
+      final res = await NativeBridge.downloadAppUpdate(
+        downloadUrl: _updateDownloadUrl,
+        latestVersion: _latestVersion,
+      );
+      if (!mounted) return;
+      if (res['ok'] == true) {
+        setState(() {
+          _updateDownloaded = true;
+          _updateApkPath = (res['apkPath'] ?? '').toString();
+        });
+        if (showPromptAfter && !_promptedUpdateDialog) {
+          _promptedUpdateDialog = true;
+          _showInstallUpdateDialog();
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _downloadingUpdate = false);
+    }
+  }
+
+  Future<void> _triggerInstallUpdate() async {
+    if (!_updateDownloaded || _updateApkPath.isEmpty) {
+      await _downloadAvailableUpdate(showPromptAfter: false);
+    }
+    if (_updateApkPath.isEmpty) {
+      _snack('Chưa có tệp cài đặt. Vui lòng thử kiểm tra cập nhật lại.', error: true);
+      return;
+    }
+    final status = await NativeBridge.installAppUpdate(_updateApkPath);
+    if (!mounted) return;
+    if (status == 'NEED_INSTALL_PERMISSION') {
+      _snack('Hãy bật quyền "Cho phép cài đặt từ nguồn này", rồi quay lại ấn Cập nhật.');
+    } else if (status != 'LAUNCHED') {
+      _snack('Không mở được trình cài đặt ($status).', error: true);
+    }
+  }
+
+  void _showInstallUpdateDialog() {
+    if (!mounted || !_updateDownloaded || _latestVersion.isEmpty) return;
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.system_update_rounded, color: Color(0xFF0F766E)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Đã tải xong v$_latestVersion')),
+          ],
+        ),
+        content: Text(
+          'Phiên bản mới v$_latestVersion đã được tự động tải xuống sẵn sàng trên máy.
+
+Hãy ấn nút "Cập nhật" bên dưới để cài đặt ngay (giữ nguyên toàn bộ dữ liệu và lịch đã lưu).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Để sau'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _triggerInstallUpdate();
+            },
+            icon: const Icon(Icons.install_mobile_rounded, size: 18),
+            label: const Text('Cập nhật'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadVoices() async {
@@ -554,7 +693,69 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
         ],
       ),
-      body: pages[_tabIndex],
+      body: Column(
+        children: [
+          if (_updateAvailable)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              color: _updateDownloaded
+                  ? const Color(0xFFDCFCE7)
+                  : const Color(0xFFE0F2FE),
+              child: Row(
+                children: [
+                  Icon(
+                    _updateDownloaded
+                        ? Icons.system_update_rounded
+                        : Icons.downloading_rounded,
+                    size: 18,
+                    color: _updateDownloaded
+                        ? const Color(0xFF15803D)
+                        : const Color(0xFF0369A1),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _downloadingUpdate
+                          ? 'Đang tự động tải bản mới v$_latestVersion...'
+                          : _updateDownloaded
+                              ? 'Đã tải xong bản mới v$_latestVersion — Ấn Cập nhật để cài đặt'
+                              : 'Có bản mới v$_latestVersion sẵn sàng tải xuống',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: _updateDownloaded
+                            ? const Color(0xFF166534)
+                            : const Color(0xFF075985),
+                      ),
+                    ),
+                  ),
+                  if (!_downloadingUpdate) ...[
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _updateDownloaded
+                          ? _triggerInstallUpdate
+                          : () => _downloadAvailableUpdate(showPromptAfter: true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _updateDownloaded
+                            ? const Color(0xFF15803D)
+                            : const Color(0xFF0369A1),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        _updateDownloaded ? 'Cập nhật' : 'Tải ngay',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          Expanded(child: pages[_tabIndex]),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
@@ -1533,6 +1734,60 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         await _saveConfigOnly();
                       },
               ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // 6. AUTO-UPDATE CARD
+        _settingsAccordion(
+          initiallyExpanded: _updateAvailable,
+          icon: Icons.system_update_rounded,
+          iconColor: _updateDownloaded ? Colors.green.shade700 : const Color(0xFF0F766E),
+          title: 'Cập nhật ứng dụng',
+          subtitle: _updateDownloaded
+              ? 'Đã tải xong v$_latestVersion — Sẵn sàng cài đặt'
+              : (_downloadingUpdate
+                  ? 'Đang tự động tải bản mới v$_latestVersion...'
+                  : 'Phiên bản hiện tại: ${AppVersion.version}'),
+          children: [
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Tự động tải xuống khi có bản mới nhất',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Tự tải sẵn bản mới ở chế độ nền và nhắc bạn ấn nút Cập nhật để cài đặt.',
+                style: TextStyle(fontSize: 11.5),
+              ),
+              value: _autoDownloadUpdate,
+              onChanged: (v) => _setAutoDownloadUpdate(v),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _checkingUpdate || _downloadingUpdate
+                        ? null
+                        : () => _checkAndAutoDownloadUpdate(manual: true),
+                    icon: const Icon(Icons.refresh_rounded, size: 17),
+                    label: Text(_checkingUpdate ? 'Đang kiểm tra...' : 'Kiểm tra bản mới'),
+                  ),
+                ),
+                if (_updateAvailable) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _downloadingUpdate ? null : _triggerInstallUpdate,
+                      icon: const Icon(Icons.install_mobile_rounded, size: 17),
+                      label: Text(_updateDownloaded ? 'Cập nhật v$_latestVersion' : 'Tải v$_latestVersion'),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),

@@ -178,6 +178,26 @@ class MainActivity : FlutterActivity() {
                     "getDeviceInfo" -> {
                         result.success(detectOemInfo())
                     }
+                    "checkAppUpdate" -> {
+                        val curVer = call.argument<String>("currentVersion") ?: "1.0.19"
+                        ioExecutor.execute {
+                            val res = AppUpdater.checkForUpdate(applicationContext, curVer)
+                            runOnUiThread { result.success(res.toString()) }
+                        }
+                    }
+                    "downloadAppUpdate" -> {
+                        val downloadUrl = call.argument<String>("downloadUrl") ?: ""
+                        val latestVer = call.argument<String>("latestVersion") ?: ""
+                        ioExecutor.execute {
+                            val res = AppUpdater.downloadUpdateSilent(applicationContext, downloadUrl, latestVer)
+                            runOnUiThread { result.success(res.toString()) }
+                        }
+                    }
+                    "installAppUpdate" -> {
+                        val apkPath = call.argument<String>("apkPath") ?: ""
+                        val status = AppUpdater.installDownloadedApk(this, apkPath)
+                        result.success(status)
+                    }
                     "getGoogleLoginStatus" -> {
                         result.success(FormEngine.isGoogleLoggedIn())
                     }

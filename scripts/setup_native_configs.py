@@ -24,6 +24,12 @@ def main():
             dst_dir.mkdir(parents=True, exist_ok=True)
             for png in mipmap_dir.glob("*.png"):
                 shutil.copy2(png, dst_dir / png.name)
+        xml_src = res_src / "xml"
+        if xml_src.exists():
+            xml_dst = APP_SRC / "res" / "xml"
+            xml_dst.mkdir(parents=True, exist_ok=True)
+            for xf in xml_src.glob("*.xml"):
+                shutil.copy2(xf, xml_dst / xf.name)
         anydpi = APP_SRC / "res" / "mipmap-anydpi-v26"
         if anydpi.exists():
             shutil.rmtree(anydpi)
