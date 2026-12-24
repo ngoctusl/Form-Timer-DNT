@@ -97,10 +97,3 @@ jobs:
             echo "- **Android (.apk):** [Form-Timer-DNT-v${VER}-release.apk](${BASE}/Form-Timer-DNT-v${VER}-release.apk)"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload APK Artifact (optional)
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: Form-Timer-DNT-v${{ steps.ver.outputs.version }}-APK
-          path: Form-Timer-DNT-v${{ steps.ver.outputs.version }}-release.apk
-          retention-days: 1

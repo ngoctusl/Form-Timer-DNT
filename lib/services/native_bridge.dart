@@ -175,15 +175,49 @@ class NativeBridge {
     return Map<String, dynamic>.from(jsonDecode(raw ?? '{}'));
   }
 
+  static void setUpdateProgressHandler(
+    void Function(Map<String, dynamic> event)? handler,
+  ) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onUpdateProgress' && handler != null) {
+        final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
+        handler(args);
+      }
+    });
+  }
+
   static Future<Map<String, dynamic>> downloadAppUpdate({
     required String downloadUrl,
     required String latestVersion,
+    int expectedSize = 0,
+    String expectedSha256 = '',
   }) async {
     final raw = await _channel.invokeMethod<String>('downloadAppUpdate', {
       'downloadUrl': downloadUrl,
       'latestVersion': latestVersion,
+      'expectedSize': expectedSize,
+      'expectedSha256': expectedSha256,
     });
     return Map<String, dynamic>.from(jsonDecode(raw ?? '{}'));
+  }
+
+  static Future<Map<String, dynamic>> verifyApkIntegrity({
+    required String apkPath,
+    int expectedSize = 0,
+    String expectedSha256 = '',
+  }) async {
+    final raw = await _channel.invokeMethod<String>('verifyApkIntegrity', {
+      'apkPath': apkPath,
+      'expectedSize': expectedSize,
+      'expectedSha256': expectedSha256,
+    });
+    return Map<String, dynamic>.from(jsonDecode(raw ?? '{}'));
+  }
+
+  static Future<void> setAutoDownloadUpdate(bool enabled) async {
+    await _channel.invokeMethod('setAutoDownloadUpdate', {
+      'enabled': enabled,
+    });
   }
 
   static Future<String> installAppUpdate(String apkPath) async {

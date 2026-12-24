@@ -20,6 +20,7 @@ class BootReceiver : BroadcastReceiver() {
         if (validActions.contains(action)) {
             SystemLogger.log(context, "INFO", "BootReceiver", "Tự động khôi phục lịch chạy ngầm", "Sự kiện hệ thống: $action")
             AlarmScheduler.rescheduleAll(context)
+            AppUpdater.schedulePeriodicBackgroundCheck(context)
         }
     }
 }

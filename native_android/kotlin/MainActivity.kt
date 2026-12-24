@@ -28,6 +28,21 @@ class MainActivity : FlutterActivity() {
     private val channelName = "com.dnt.autoform/native"
     private val ioExecutor = Executors.newCachedThreadPool()
     private val reqPickGoogleAccount = 202
+    private var nativeChannel: MethodChannel? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationInstallIntent(intent)
+    }
+
+    private fun handleNotificationInstallIntent(intent: Intent?) {
+        val apkPath = intent?.getStringExtra(AppUpdater.EXTRA_INSTALL_UPDATE_APK) ?: ""
+        if (apkPath.isNotBlank()) {
+            intent?.removeExtra(AppUpdater.EXTRA_INSTALL_UPDATE_APK)
+            AppUpdater.installDownloadedApk(this, apkPath)
+        }
+    }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -49,9 +64,30 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ensureResultChannel()
+        AppUpdater.schedulePeriodicBackgroundCheck(applicationContext)
+        handleNotificationInstallIntent(intent)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        nativeChannel = channel
+        AppUpdater.progressListener = { phase, downloadedBytes, totalBytes, percent, message ->
+            runOnUiThread {
+                try {
+                    nativeChannel?.invokeMethod(
+                        "onUpdateProgress",
+                        mapOf(
+                            "phase" to phase,
+                            "downloadedBytes" to downloadedBytes,
+                            "totalBytes" to totalBytes,
+                            "percent" to percent,
+                            "message" to message
+                        )
+                    )
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "saveConfig" -> {
                         val json = call.argument<String>("json") ?: "{}"
@@ -179,7 +215,7 @@ class MainActivity : FlutterActivity() {
                         result.success(detectOemInfo())
                     }
                     "checkAppUpdate" -> {
-                        val curVer = call.argument<String>("currentVersion") ?: "1.0.20"
+                        val curVer = call.argument<String>("currentVersion") ?: "1.0.22"
                         ioExecutor.execute {
                             val res = AppUpdater.checkForUpdate(applicationContext, curVer)
                             runOnUiThread { result.success(res.toString()) }
@@ -188,10 +224,37 @@ class MainActivity : FlutterActivity() {
                     "downloadAppUpdate" -> {
                         val downloadUrl = call.argument<String>("downloadUrl") ?: ""
                         val latestVer = call.argument<String>("latestVersion") ?: ""
+                        val expectedSize = (call.argument<Number>("expectedSize") ?: 0L).toLong()
+                        val expectedSha256 = call.argument<String>("expectedSha256") ?: ""
                         ioExecutor.execute {
-                            val res = AppUpdater.downloadUpdateSilent(applicationContext, downloadUrl, latestVer)
+                            val res = AppUpdater.downloadUpdate(
+                                context = applicationContext,
+                                downloadUrl = downloadUrl,
+                                latestVersion = latestVer,
+                                expectedSize = expectedSize,
+                                expectedSha256 = expectedSha256
+                            )
                             runOnUiThread { result.success(res.toString()) }
                         }
+                    }
+                    "verifyApkIntegrity" -> {
+                        val apkPath = call.argument<String>("apkPath") ?: ""
+                        val expectedSize = (call.argument<Number>("expectedSize") ?: 0L).toLong()
+                        val expectedSha256 = call.argument<String>("expectedSha256") ?: ""
+                        ioExecutor.execute {
+                            val res = AppUpdater.verifyApkIntegrity(
+                                context = applicationContext,
+                                apkPath = apkPath,
+                                expectedSize = expectedSize,
+                                expectedSha256 = expectedSha256
+                            )
+                            runOnUiThread { result.success(res.toString()) }
+                        }
+                    }
+                    "setAutoDownloadUpdate" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: true
+                        AppUpdater.setAutoDownloadEnabled(applicationContext, enabled)
+                        result.success(true)
                     }
                     "installAppUpdate" -> {
                         val apkPath = call.argument<String>("apkPath") ?: ""
