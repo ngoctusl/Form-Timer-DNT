@@ -68,7 +68,7 @@ jobs:
             android/app/src/main/res/values-night
             android/app/src/main/res/drawable
             android/app/src/main/res/drawable-v21
-          key: ${{ runner.os }}-android-skeleton-v1-${{ steps.flutter_ver.outputs.hash }}
+          key: ${{ runner.os }}-android-skeleton-v2-${{ steps.flutter_ver.outputs.hash }}
 
       - name: Generate Android Gradle skeleton if cache miss
         run: |

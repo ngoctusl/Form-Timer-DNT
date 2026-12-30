@@ -102,7 +102,7 @@ def main():
         if is_kts:
             if "isMinifyEnabled" not in txt:
                 txt = re.sub(
-                    r'(release\s*\{)',
+                    r'(buildTypes\s*\{\s*release\s*\{)',
                     r'\1\n            isMinifyEnabled = false\n            isShrinkResources = false',
                     txt,
                     count=1,
@@ -117,7 +117,7 @@ def main():
         else:
             if "minifyEnabled" not in txt:
                 txt = re.sub(
-                    r'(release\s*\{)',
+                    r'(buildTypes\s*\{\s*release\s*\{)',
                     r'\1\n            minifyEnabled false\n            shrinkResources false',
                     txt,
                     count=1,

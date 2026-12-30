@@ -20,9 +20,9 @@ class UpdateCheckReceiver : BroadcastReceiver() {
             try {
                 val curVer = try {
                     @Suppress("DEPRECATION")
-                    appCtx.packageManager.getPackageInfo(appCtx.packageName, 0).versionName ?: "1.0.23"
+                    appCtx.packageManager.getPackageInfo(appCtx.packageName, 0).versionName ?: "1.0.24"
                 } catch (_: Exception) {
-                    "1.0.23"
+                    "1.0.24"
                 }
                 val info = AppUpdater.checkForUpdate(appCtx, curVer)
                 val hasUpdate = info.optBoolean("hasUpdate", false)
