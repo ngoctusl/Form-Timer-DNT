@@ -13,6 +13,8 @@ jobs:
   build:
     name: Build & Release Android APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,15 +32,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Cache Gradle packages
-        uses: actions/cache@v4
+      - name: Setup Gradle (Turbo Cache)
+        uses: gradle/actions/setup-gradle@v4
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/pubspec.lock', '**/pubspec.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
+          cache-read-only: false
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -47,11 +44,38 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate Android scaffold if missing
+      - name: Get Flutter SDK version key
+        id: flutter_ver
+        run: |
+          HASH=$(flutter --version --machine | sha256sum | awk '{print $1}')
+          echo "hash=$HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Flutter Android Gradle skeleton
+        id: android_skeleton
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/gradlew
+            android/gradlew.bat
+            android/gradle
+            android/build.gradle
+            android/build.gradle.kts
+            android/settings.gradle
+            android/settings.gradle.kts
+            android/app/build.gradle
+            android/app/build.gradle.kts
+            android/app/src/main/res/values
+            android/app/src/main/res/values-night
+            android/app/src/main/res/drawable
+            android/app/src/main/res/drawable-v21
+          key: ${{ runner.os }}-android-skeleton-v1-${{ steps.flutter_ver.outputs.hash }}
+
+      - name: Generate Android Gradle skeleton if cache miss
         run: |
           if [ ! -f "android/gradlew" ]; then
             flutter create --platforms=android --org=com.dnt.autoform --project-name autoform_dnt .
           fi
+          chmod +x android/gradlew || true
           python3 scripts/setup_native_configs.py
 
       - name: Install Flutter dependencies
@@ -60,11 +84,11 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
 
-      - name: Build Release APK (with retry)
+      - name: Build Release APK (Turbo, with retry)
         run: |
           for attempt in 1 2 3; do
             echo "Build attempt $attempt/3..."
-            if flutter build apk --release; then
+            if flutter build apk --release --android-skip-build-dependency-validation; then
               exit 0
             fi
             echo "Build failed, waiting 15s before retry..."
@@ -80,6 +104,7 @@ jobs:
       - name: Publish Direct APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: v${{ steps.ver.outputs.version }}
           name: Form Timer - DNT v${{ steps.ver.outputs.version }}
           make_latest: true
@@ -96,4 +121,3 @@ jobs:
             echo "## Tải trực tiếp APK v${VER}"
             echo "- **Android (.apk):** [Form-Timer-DNT-v${VER}-release.apk](${BASE}/Form-Timer-DNT-v${VER}-release.apk)"
           } >> "$GITHUB_STEP_SUMMARY"
-

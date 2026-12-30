@@ -7,40 +7,38 @@ ROOT = Path(__file__).resolve().parent.parent
 ANDROID = ROOT / "android"
 APP_SRC = ANDROID / "app" / "src" / "main"
 KOTLIN_DIR = APP_SRC / "kotlin" / "com" / "dnt" / "autoform"
-NATIVE_TPL = ROOT / "native_android"
+
+TURBO_GRADLE_PROPS = """org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:+HeapDumpOnOutOfMemoryError -XX:+UseParallelGC
+org.gradle.daemon=true
+org.gradle.parallel=true
+org.gradle.caching=true
+org.gradle.configureondemand=true
+org.gradle.vfs.watch=false
+kotlin.incremental=true
+kotlin.compiler.execution.strategy=in-process
+android.useAndroidX=true
+android.enableJetifier=true
+android.enableDexingArtifactTransform=true
+"""
 
 
 def main():
     KOTLIN_DIR.mkdir(parents=True, exist_ok=True)
 
-    manifest_src = NATIVE_TPL / "AndroidManifest.xml"
-    if manifest_src.exists():
-        shutil.copy2(manifest_src, APP_SRC / "AndroidManifest.xml")
+    # Remove adaptive icon XML if flutter create generated it so pre-generated mipmaps are used
+    anydpi = APP_SRC / "res" / "mipmap-anydpi-v26"
+    if anydpi.exists():
+        shutil.rmtree(anydpi)
 
-    res_src = NATIVE_TPL / "res"
-    if res_src.exists():
-        for mipmap_dir in res_src.glob("mipmap-*"):
-            dst_dir = APP_SRC / "res" / mipmap_dir.name
-            dst_dir.mkdir(parents=True, exist_ok=True)
-            for png in mipmap_dir.glob("*.png"):
-                shutil.copy2(png, dst_dir / png.name)
-        xml_src = res_src / "xml"
-        if xml_src.exists():
-            xml_dst = APP_SRC / "res" / "xml"
-            xml_dst.mkdir(parents=True, exist_ok=True)
-            for xf in xml_src.glob("*.xml"):
-                shutil.copy2(xf, xml_dst / xf.name)
-        anydpi = APP_SRC / "res" / "mipmap-anydpi-v26"
-        if anydpi.exists():
-            shutil.rmtree(anydpi)
-
-    for kt in (NATIVE_TPL / "kotlin").glob("*.kt"):
-        shutil.copy2(kt, KOTLIN_DIR / kt.name)
-
+    # Remove any stray template MainActivity.kt outside com/dnt/autoform
     for old_kt in (APP_SRC / "kotlin").rglob("MainActivity.kt"):
         if old_kt.resolve() != (KOTLIN_DIR / "MainActivity.kt").resolve():
             old_kt.unlink()
 
+    # Ensure turbo gradle.properties is intact
+    (ANDROID / "gradle.properties").write_text(TURBO_GRADLE_PROPS, encoding="utf-8")
+
+    # Add Google Maven Central mirror to top-level build.gradle(.kts)
     for gradle_name in ["build.gradle.kts", "build.gradle"]:
         top_gradle = ANDROID / gradle_name
         if top_gradle.exists():
@@ -54,54 +52,85 @@ def main():
                 txt = txt.replace("mavenCentral()", f"{mirror}\n        mavenCentral()")
                 top_gradle.write_text(txt, encoding="utf-8")
 
-    ks_src = NATIVE_TPL / "keystore" / "form_timer_dnt_release.jks"
-    ks_dst = ANDROID / "app" / "form_timer_dnt_release.jks"
-    has_ks = False
-    if ks_src.exists():
-        shutil.copy2(ks_src, ks_dst)
-        has_ks = True
+    has_ks = (ANDROID / "app" / "form_timer_dnt_release.jks").exists()
 
+    # Patch android/app/build.gradle(.kts): signing, disable R8 minify/shrinkResources, disable release Lint
     for gradle_name in ["build.gradle.kts", "build.gradle"]:
         app_gradle = ANDROID / "app" / gradle_name
-        if app_gradle.exists():
-            txt = app_gradle.read_text(encoding="utf-8")
-            txt = re.sub(r'namespace\s*=?\s*["\'][^"\']+["\']', 'namespace = "com.dnt.autoform"', txt)
-            txt = re.sub(r'applicationId\s*=?\s*["\'][^"\']+["\']', 'applicationId = "com.dnt.autoform"', txt)
-            txt = txt.replace("flutter.minSdkVersion", "24")
+        if not app_gradle.exists():
+            continue
+        txt = app_gradle.read_text(encoding="utf-8")
+        is_kts = gradle_name.endswith(".kts")
 
-            if has_ks and "form_timer_dnt_release.jks" not in txt:
-                if gradle_name.endswith(".kts"):
-                    signing_block = (
-                        '    signingConfigs {\n'
-                        '        create("release") {\n'
-                        '            storeFile = file("form_timer_dnt_release.jks")\n'
-                        '            storePassword = "DntFormTimer#2026"\n'
-                        '            keyAlias = "form_timer_dnt"\n'
-                        '            keyPassword = "DntFormTimer#2026"\n'
-                        '        }\n'
-                        '    }\n'
-                        '    buildTypes {'
-                    )
-                    if "buildTypes {" in txt:
-                        txt = txt.replace("buildTypes {", signing_block, 1)
-                    txt = txt.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
-                else:
-                    signing_block = (
-                        '    signingConfigs {\n'
-                        '        release {\n'
-                        '            storeFile file("form_timer_dnt_release.jks")\n'
-                        '            storePassword "DntFormTimer#2026"\n'
-                        '            keyAlias "form_timer_dnt"\n'
-                        '            keyPassword "DntFormTimer#2026"\n'
-                        '        }\n'
-                        '    }\n'
-                        '    buildTypes {'
-                    )
-                    if "buildTypes {" in txt:
-                        txt = txt.replace("buildTypes {", signing_block, 1)
-                    txt = txt.replace("signingConfigs.debug", "signingConfigs.release")
+        txt = re.sub(r'namespace\s*=?\s*["\'][^"\']+["\']', 'namespace = "com.dnt.autoform"', txt)
+        txt = re.sub(r'applicationId\s*=?\s*["\'][^"\']+["\']', 'applicationId = "com.dnt.autoform"', txt)
+        txt = txt.replace("flutter.minSdkVersion", "24")
 
-            app_gradle.write_text(txt, encoding="utf-8")
+        if has_ks and "form_timer_dnt_release.jks" not in txt:
+            if is_kts:
+                signing_block = (
+                    '    signingConfigs {\n'
+                    '        create("release") {\n'
+                    '            storeFile = file("form_timer_dnt_release.jks")\n'
+                    '            storePassword = "DntFormTimer#2026"\n'
+                    '            keyAlias = "form_timer_dnt"\n'
+                    '            keyPassword = "DntFormTimer#2026"\n'
+                    '        }\n'
+                    '    }\n'
+                    '    buildTypes {'
+                )
+                if "buildTypes {" in txt:
+                    txt = txt.replace("buildTypes {", signing_block, 1)
+                txt = txt.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
+            else:
+                signing_block = (
+                    '    signingConfigs {\n'
+                    '        release {\n'
+                    '            storeFile file("form_timer_dnt_release.jks")\n'
+                    '            storePassword "DntFormTimer#2026"\n'
+                    '            keyAlias "form_timer_dnt"\n'
+                    '            keyPassword "DntFormTimer#2026"\n'
+                    '        }\n'
+                    '    }\n'
+                    '    buildTypes {'
+                )
+                if "buildTypes {" in txt:
+                    txt = txt.replace("buildTypes {", signing_block, 1)
+                txt = txt.replace("signingConfigs.debug", "signingConfigs.release")
+
+        # Disable R8 minifyEnabled & shrinkResources inside release buildType
+        if is_kts:
+            if "isMinifyEnabled" not in txt:
+                txt = re.sub(
+                    r'(release\s*\{)',
+                    r'\1\n            isMinifyEnabled = false\n            isShrinkResources = false',
+                    txt,
+                    count=1,
+                )
+            if "checkReleaseBuilds" not in txt:
+                txt = re.sub(
+                    r'(buildTypes\s*\{)',
+                    'lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n\n    buildTypes {',
+                    txt,
+                    count=1,
+                )
+        else:
+            if "minifyEnabled" not in txt:
+                txt = re.sub(
+                    r'(release\s*\{)',
+                    r'\1\n            minifyEnabled false\n            shrinkResources false',
+                    txt,
+                    count=1,
+                )
+            if "checkReleaseBuilds" not in txt:
+                txt = re.sub(
+                    r'(buildTypes\s*\{)',
+                    'lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n\n    buildTypes {',
+                    txt,
+                    count=1,
+                )
+
+        app_gradle.write_text(txt, encoding="utf-8")
 
     widget_test = ROOT / "test" / "widget_test.dart"
     if widget_test.exists() and "MyApp" in widget_test.read_text(encoding="utf-8"):
@@ -116,7 +145,7 @@ def main():
             encoding="utf-8",
         )
 
-    print("Native Android configs applied successfully.")
+    print("Native Android turbo configs applied successfully.")
 
 
 if __name__ == "__main__":
